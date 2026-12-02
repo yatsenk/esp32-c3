@@ -18,8 +18,11 @@ esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c3"] }
 embassy-executor = { version = "0.10.0", features = [] }
 embassy-time     = "0.5.0"
 
+embedded-hal-async = "1.0.0"
+
 critical-section = "1.2.0"
 static_cell      = "2.1.1"
+esp-println = { version = "0.18.0", features = ["esp32c3"] }
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html
