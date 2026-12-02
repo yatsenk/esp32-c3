@@ -8,19 +8,19 @@
 #![deny(clippy::large_stack_frames)]
 
 use esp_hal::clock::CpuClock;
-use esp_hal::gpio::{Level, Output, OutputConfig};
+use esp_hal::i2c::master::{Config, I2c};
 use esp_hal::timer::timg::TimerGroup;
+use esp_println::println;
 
 use embassy_executor::Spawner;
-use embassy_time::{Duration, Timer};
+use embassy_time::{Delay, Duration, Timer};
+use esp32_c3::Aht10;
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
-// This creates a default app-descriptor required by the esp-idf bootloader.
-// For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
 
 #[allow(
@@ -29,37 +29,31 @@ esp_bootloader_esp_idf::esp_app_desc!();
 )]
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
-    // generator version: 2.0.0
-    // generator parameters: -o esp32c3 -o unstable-hal -o embassy
-
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
 
-    let mut led1 =
-        Output::new(peripherals.GPIO0, Level::Low, OutputConfig::default());
-    let mut led2 =
-        Output::new(peripherals.GPIO1, Level::Low, OutputConfig::default());
-    let mut led3 =
-        Output::new(peripherals.GPIO2, Level::Low, OutputConfig::default());
+    let sda = peripherals.GPIO4;
+    let scl = peripherals.GPIO5;
+    let i2c = I2c::new(peripherals.I2C0, Config::default())
+        .expect("Failed to create I2C bus")
+        .with_sda(sda)
+        .with_scl(scl)
+        .into_async();
+
+    println!("aht10 sensor was initialized");
+    let mut sensor = Aht10::new(i2c, Delay);
+    sensor.init().await.expect("AHT10 init failed");
+
     loop {
-        led1.set_high();
-        Timer::after(Duration::from_millis(500)).await;
-        led1.set_low();
-        Timer::after(Duration::from_millis(500)).await;
+        if let Ok(m) = sensor.measure().await {
+            let t = m.temperature_centi_celsius();
+            let h = m.humidity_centi_percent();
 
-        led2.set_high();
-        Timer::after(Duration::from_millis(500)).await;
-        led2.set_low();
-        Timer::after(Duration::from_millis(500)).await;
-
-        led3.set_high();
-        Timer::after(Duration::from_millis(500)).await;
-        led3.set_low();
-        Timer::after(Duration::from_millis(500)).await;
+            println!("temperature: {}\n humidity: {}", t, h);
+        }
+        Timer::after(Duration::from_secs(10)).await;
     }
-
-    // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.2.2/examples
 }
